@@ -262,6 +262,10 @@
               <button id="btn-cancel-edit" type="button" class="hidden px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
                 إلغاء التعديل
               </button>
+              <button id="btn-payment-summary" type="button" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition flex items-center gap-1.5">
+                <i data-lucide="message-square-text" class="w-4 h-4"></i>
+                <span>تقرير الدفعة</span>
+              </button>
               <button id="btn-reset-form" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
                 تفريغ الحقول
               </button>
@@ -497,6 +501,43 @@
       </div>
     </section>
   </main>
+
+  <!-- Payment Summary Modal -->
+  <div id="payment-summary-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 max-w-lg w-full overflow-hidden shadow-2xl">
+      <div class="bg-gradient-to-l from-emerald-700 to-emerald-600 px-6 py-4 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+            <i data-lucide="file-check-2" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold">تقرير الدفعة المُستلمة</h3>
+            <p class="text-[11px] text-emerald-100">جاهز للمراجعة والنسخ الفوري</p>
+          </div>
+        </div>
+        <button id="payment-summary-close" type="button" class="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center text-sm font-bold transition">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label for="payment-last-ship-date" class="block text-xs font-bold text-slate-700 mb-1.5">آخر تاريخ شحن (مرتبط بتاريخ البوالص المرسلة)</label>
+          <input id="payment-last-ship-date" type="date" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+        </div>
+        <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-1">
+          <textarea id="payment-summary-text" rows="5" readonly class="w-full rounded-xl bg-white px-4 py-3.5 text-sm font-semibold text-slate-900 leading-7 outline-none resize-none"></textarea>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+          <button id="payment-summary-image" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xs transition flex items-center gap-2">
+            <i data-lucide="image-down" class="w-4 h-4"></i>
+            <span>إرسال للواتس</span>
+          </button>
+          <button id="payment-summary-copy" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-xs transition flex items-center gap-2">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            <span>نسخ الرسالة</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- In-page Confirm Modal -->
   <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -761,6 +802,7 @@
         document.getElementById('adj-before').required = isAdj;
         document.getElementById('adj-after').required = isAdj;
         document.getElementById('entry-mode-hint').textContent = meta.hint;
+        document.getElementById('btn-payment-summary').classList.toggle('hidden', type !== 'payment');
         updateAdjDiffPreview();
 
         document.querySelectorAll('.entry-type-btn').forEach((btn) => {
@@ -1562,6 +1604,156 @@
           showToast('تمت مزامنة البيانات مع السحابة بنجاح');
         } catch (e) {
           showToast('تعذر الاتصال بالسحابة؛ البيانات محفوظة محليًا', 'error');
+        }
+      });
+
+      const summaryModal = document.getElementById('payment-summary-modal');
+      const summaryDateInput = document.getElementById('payment-last-ship-date');
+      const summaryTextarea = document.getElementById('payment-summary-text');
+
+      function buildPaymentSummaryText(companyId, lastShipDate) {
+        const companyName = getCompanyName(companyId);
+        const companyEntries = state.entries.filter((e) => e.companyId === companyId);
+        const t = aggregateEntries(companyEntries);
+        const remaining = (t.value + t.adjUp - t.adjDown) - t.received;
+        const dateLabel = lastShipDate || '—';
+        return `تمام يا ريس كده إجمالي المبالغ المُستلمة من ${companyName} ${formatNumber(t.received)} جنيهاً\n\nالباقي لنا بـ${companyName} ${formatNumber(remaining)} جنيهاً حتى شحن يوم ${dateLabel}`;
+      }
+      document.getElementById('btn-payment-summary').addEventListener('click', () => {
+        const companyId = document.getElementById('company-select').value;
+        if (!companyId) {
+          showToast('اختر شركة الشحن أولًا', 'error');
+          return;
+        }
+        const dispatches = state.entries
+          .filter((e) => e.companyId === companyId && e.type === 'dispatch' && e.date)
+          .map((e) => e.date)
+          .sort();
+        const defaultDate = dispatches.length ? dispatches[dispatches.length - 1] : entryDateInput.value;
+        summaryDateInput.value = defaultDate;
+        summaryTextarea.value = buildPaymentSummaryText(companyId, defaultDate);
+        summaryModal.classList.remove('hidden');
+        summaryModal.classList.add('flex');
+      });
+
+      summaryDateInput.addEventListener('change', () => {
+        const companyId = document.getElementById('company-select').value;
+        if (!companyId) return;
+        summaryTextarea.value = buildPaymentSummaryText(companyId, summaryDateInput.value);
+      });
+
+      document.getElementById('payment-summary-close').addEventListener('click', () => {
+        summaryModal.classList.add('hidden');
+        summaryModal.classList.remove('flex');
+      });
+
+      document.getElementById('payment-summary-image').addEventListener('click', async () => {
+        const companyId = document.getElementById('company-select').value;
+        if (!companyId) return;
+        const companyName = getCompanyName(companyId);
+        const companyEntries = state.entries.filter((e) => e.companyId === companyId);
+        const t = aggregateEntries(companyEntries);
+        const remaining = (t.value + t.adjUp - t.adjDown) - t.received;
+        const dateLabel = summaryDateInput.value || '—';
+        const text = summaryTextarea.value;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 1080;
+        canvas.height = 640;
+        const ctx = canvas.getContext('2d');
+        ctx.direction = 'rtl';
+
+        const bg = ctx.createLinearGradient(0, 0, 1080, 640);
+        bg.addColorStop(0, '#0f172a');
+        bg.addColorStop(1, '#1e293b');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1080, 640);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(48, 48, 984, 544, 32);
+        ctx.fill();
+
+        const hdr = ctx.createLinearGradient(1032, 48, 48, 168);
+        hdr.addColorStop(0, '#047857');
+        hdr.addColorStop(1, '#059669');
+        ctx.fillStyle = hdr;
+        ctx.beginPath();
+        ctx.roundRect(48, 48, 984, 120, [32, 32, 0, 0]);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 34px Cairo, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`تقرير دفعة — ${companyName}`, 988, 118);
+
+        ctx.font = '600 22px Cairo, sans-serif';
+        ctx.fillStyle = '#d1fae5';
+        ctx.textAlign = 'left';
+        ctx.fillText(`آخر شحن: ${dateLabel}`, 92, 116);
+
+        const drawBox = (x, y, w, h, title, val, color) => {
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, 20);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 22px Cairo, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(title, x + w - 28, y + 44);
+
+          ctx.fillStyle = color;
+          ctx.font = '800 34px Cairo, sans-serif';
+          ctx.fillText(`${formatNumber(val)} ج.م`, x + w - 28, y + 96);
+        };
+
+        drawBox(560, 212, 424, 126, 'إجمالي المبالغ المُستلمة', t.received, '#059669');
+        drawBox(96, 212, 424, 126, 'الباقي حتى شحن اليوم', remaining, '#be123c');
+
+        ctx.fillStyle = '#ecfdf5';
+        ctx.beginPath();
+        ctx.roundRect(96, 372, 888, 176, 22);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 27px Cairo, sans-serif';
+        ctx.textAlign = 'right';
+        const lines = text.split('\n').filter((l) => l.trim() !== '');
+        let ly = 428;
+        lines.forEach((line) => {
+          ctx.fillText(line, 952, ly);
+          ly += 56;
+        });
+
+        try {
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+          if (blob && typeof File !== 'undefined' && navigator.canShare) {
+            const file = new File([blob], `payment-report-${companyName}.png`, { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], text });
+              showToast('تم فتح المشاركة المباشرة للواتساب');
+              return;
+            }
+          }
+        } catch (e) {}
+
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        showToast('تم فتح واتساب بالرسالة مباشرة');
+      });
+      document.getElementById('payment-summary-copy').addEventListener('click', async () => {
+        const text = summaryTextarea.value;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast('تم نسخ الرسالة');
+        } catch (e) {
+          summaryTextarea.select();
+          document.execCommand('copy');
+          showToast('تم نسخ الرسالة');
         }
       });
 
