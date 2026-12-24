@@ -1531,12 +1531,20 @@
         return { user: 'admin', pass: '1234' };
       }
 
+      const DEFAULT_CLOUD = {
+        url: 'https://wiqlppigfiisxolttqfd.supabase.co',
+        key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpcWxwcGlnZmlpc3hvbHR0cWZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMTk5NDIsImV4cCI6MjExMzY5NTk0Mn0.YuEhvhDUyyC0cDal7I0UkdKQFv0QuXEpef3ZvJX0FIM'
+      };
+
       function getCloudConfig() {
         try {
           const raw = localStorage.getItem(CLOUD_KEY);
-          if (raw) return JSON.parse(raw);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.url && parsed.key) return parsed;
+          }
         } catch (e) {}
-        return { url: '', key: '' };
+        return { ...DEFAULT_CLOUD };
       }
 
       const authCfg = getAuthConfig();
@@ -1582,6 +1590,50 @@
         showToast('تم حفظ إعدادات المزامنة السحابية');
       });
 
+      async function pullFromCloud(cfg) {
+        const baseUrl = String(cfg.url || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+        const endpoint = `${baseUrl}/rest/v1/waybills_state?id=eq.default&select=payload`;
+        const res = await fetch(endpoint, {
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`
+          }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length && rows[0].payload && typeof rows[0].payload === 'object') {
+          const p = rows[0].payload;
+          state = {
+            currency: p.currency || 'ج.م',
+            companies: Array.isArray(p.companies) ? p.companies : [],
+            entries: Array.isArray(p.entries) ? p.entries : [],
+            archives: Array.isArray(p.archives) ? p.archives : [],
+            settlement: p.settlement && typeof p.settlement === 'object' ? p.settlement : { salesExpense: 0, disbursedCount: 0, disbursedValue: 0 }
+          };
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          syncSettlementInputs();
+          renderAll();
+          return true;
+        }
+        return false;
+      }
+
+      async function pushToCloud(cfg) {
+        const baseUrl = String(cfg.url || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+        const endpoint = `${baseUrl}/rest/v1/waybills_state?on_conflict=id`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=representation'
+          },
+          body: JSON.stringify([{ id: 'default', payload: state, updated_at: new Date().toISOString() }])
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+      }
+
       document.getElementById('btn-sync-cloud').addEventListener('click', async () => {
         const cfg = getCloudConfig();
         if (!cfg.url || !cfg.key) {
@@ -1589,23 +1641,26 @@
           return;
         }
         try {
-          const endpoint = `${cfg.url}/rest/v1/waybills_state?id=eq.default`;
-          const res = await fetch(endpoint, {
-            method: 'PATCH',
-            headers: {
-              'apikey': cfg.key,
-              'Authorization': `Bearer ${cfg.key}`,
-              'Content-Type': 'application/json',
-              'Prefer': 'return=representation'
-            },
-            body: JSON.stringify({ payload: state, updated_at: new Date().toISOString() })
-          });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const pulled = await pullFromCloud(cfg);
+          if (!pulled) {
+            await pushToCloud(cfg);
+          } else if (state.entries.length) {
+            await pushToCloud(cfg);
+          }
           showToast('تمت مزامنة البيانات مع السحابة بنجاح');
         } catch (e) {
           showToast('تعذر الاتصال بالسحابة؛ البيانات محفوظة محليًا', 'error');
         }
       });
+
+      (async () => {
+        const cfg = getCloudConfig();
+        if (cfg.url && cfg.key) {
+          try {
+            await pullFromCloud(cfg);
+          } catch (e) {}
+        }
+      })();
 
       const summaryModal = document.getElementById('payment-summary-modal');
       const summaryDateInput = document.getElementById('payment-last-ship-date');
