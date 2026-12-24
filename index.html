@@ -896,11 +896,14 @@
           return `
             <tr class="hover:bg-slate-50/80 transition">
               <td class="px-4 py-3 whitespace-nowrap">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${meta.badgeClass}">
-                  <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
-                  <span>${escapeHtml(meta.label)}</span>
-                  <span class="opacity-75 font-semibold">• ${escapeHtml(meta.tag)}</span>
-                </span>
+                <div class="inline-flex items-center gap-1.5 flex-wrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${meta.badgeClass}">
+                    <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
+                    <span>${escapeHtml(meta.label)}</span>
+                    <span class="opacity-75 font-semibold">• ${escapeHtml(meta.tag)}</span>
+                  </span>
+                  ${e.editCount ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200" title="آخر تعديل: ${escapeHtml(e.editedAt || '')}">مُعدّلة (${e.editCount})</span>` : ''}
+                </div>
               </td>
               <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(getCompanyName(e.companyId))}</td>
               <td class="px-4 py-3 text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(e.date)}</td>
@@ -977,7 +980,14 @@
 
         if (entryId) {
           const idx = state.entries.findIndex((x) => x.id === entryId);
-          if (idx !== -1) state.entries[idx] = payload;
+          if (idx !== -1) {
+            const prev = state.entries[idx];
+            state.entries[idx] = {
+              ...payload,
+              editedAt: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+              editCount: (Number(prev.editCount) || 0) + 1
+            };
+          }
           showToast('تم تحديث الحركة بنجاح');
         } else {
           state.entries.unshift(payload);
