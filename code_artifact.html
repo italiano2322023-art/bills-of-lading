@@ -1,0 +1,1564 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام متابعة البوالص وشركات الشحن</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #eef2ff 0%, #f8fafc 45%, #f1f5f9 100%);
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .pro-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1.25rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .pro-card, .print-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Login Gate (GitHub Pages / Client-side Lock) -->
+  <div id="auth-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="pro-card w-full max-w-md p-6 sm:p-7 space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="shield-check" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">تسجيل الدخول لنظام البوالص</h2>
+          <p class="text-xs text-slate-500">حماية محلية للواجهة مع دعم المزامنة السحابية</p>
+        </div>
+      </div>
+      <form id="auth-form" class="space-y-4">
+        <div>
+          <label for="auth-username" class="block text-xs font-bold text-slate-700 mb-1.5">اسم المستخدم</label>
+          <input id="auth-username" type="text" required value="admin" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="auth-password" class="block text-xs font-bold text-slate-700 mb-1.5">كلمة المرور</label>
+          <input id="auth-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" />
+        </div>
+        <div id="auth-error" class="hidden text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition">دخول إلى النظام</button>
+      </form>
+      <p class="text-[11px] text-slate-400 leading-relaxed">البيانات الافتراضية للتجربة: المستخدم <strong>admin</strong> / كلمة المرور <strong>1234</strong> (يمكن تغييرها من الإعدادات).</p>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="package-check" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">متابعة البوالص</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">إرسال البوالص، إثبات الدفعات، والتعديلات بالزيادة والنقص</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <span id="save-status-badge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold tabular-nums">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+          <span id="save-status-text">محفوظ محليًا</span>
+        </span>
+      <nav class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl" aria-label="التنقل الرئيسي">
+        <button id="tab-entry" type="button" class="nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-indigo-700 shadow-sm">
+          <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+          <span>شاشة الإدخال</span>
+        </button>
+        <button id="tab-report" type="button" class="nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>التقارير</span>
+        </button>
+        <button id="tab-archive" type="button" class="nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          <i data-lucide="archive" class="w-4 h-4"></i>
+          <span>الأرشيف</span>
+        </button>
+        <button id="tab-settings" type="button" class="nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span>الإعدادات</span>
+        </button>
+      </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 no-print" aria-live="polite"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Quick KPI Strip -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4" aria-label="ملخص سريع">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">إجمالي عدد البوالص</div>
+        <div id="kpi-count" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">إجمالي قيمة البوالص</div>
+        <div id="kpi-value" class="text-xl sm:text-2xl font-extrabold text-indigo-700 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">إجمالي الدفعات المستلمة</div>
+        <div id="kpi-received" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">إجمالي البوالص المُعدلة بالزيادة</div>
+        <div id="kpi-adj-up" class="text-xl sm:text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">إجمالي البوالص المُعدلة بالنقص</div>
+        <div id="kpi-adj-down" class="text-xl sm:text-2xl font-extrabold text-orange-700 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print-card">
+        <div class="text-xs font-medium text-slate-500">الفرق (القيمة - المستلم)</div>
+        <div id="kpi-diff" class="text-xl sm:text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">0</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: ENTRY SCREEN -->
+    <section id="view-entry" class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="clipboard-edit" class="w-5 h-5 text-indigo-600"></i>
+            <h2 id="form-title" class="text-base font-bold text-slate-900">شاشة إدخال حركات البوالص</h2>
+          </div>
+          <button id="btn-go-settings-inline" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+            <span>إدارة شركات الشحن</span>
+          </button>
+        </div>
+
+        <!-- 4 Entry Type Tabs -->
+        <div class="px-5 pt-4">
+          <div id="entry-type-tabs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-100/90 p-2 rounded-2xl border border-slate-200/70" role="tablist">
+            <button type="button" data-type="dispatch" class="entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-indigo-800 shadow-xs ring-1 ring-indigo-200">
+              <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0"><i data-lucide="truck" class="w-4 h-4"></i></span>
+              <span class="text-right leading-tight">
+                <span class="block">إرسال بوالص</span>
+                <span class="block text-[10px] font-semibold text-indigo-600">شحن صادر</span>
+              </span>
+            </button>
+            <button type="button" data-type="payment" class="entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition text-slate-700 hover:bg-white/80">
+              <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0"><i data-lucide="wallet" class="w-4 h-4"></i></span>
+              <span class="text-right leading-tight">
+                <span class="block">إثبات دفعة مُستلمة</span>
+                <span class="block text-[10px] font-semibold text-emerald-700">استلام نقدي</span>
+              </span>
+            </button>
+            <button type="button" data-type="adj_up" class="entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition text-slate-700 hover:bg-white/80">
+              <span class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span>
+              <span class="text-right leading-tight">
+                <span class="block">بوالص مُعدلة بالزيادة</span>
+                <span class="block text-[10px] font-semibold text-amber-700">زيادة مستحقات</span>
+              </span>
+            </button>
+            <button type="button" data-type="adj_down" class="entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition text-slate-700 hover:bg-white/80">
+              <span class="w-7 h-7 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0"><i data-lucide="arrow-down-right" class="w-4 h-4"></i></span>
+              <span class="text-right leading-tight">
+                <span class="block">بوالص مُعدلة بالنقص</span>
+                <span class="block text-[10px] font-semibold text-rose-700">خصم / نقص</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <form id="waybill-form" class="p-5 space-y-5">
+          <input type="hidden" id="entry-id" value="" />
+          <input type="hidden" id="entry-type" value="dispatch" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- شركة الشحن -->
+            <div>
+              <label for="company-select" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                شركة الشحن <span class="text-rose-600">*</span>
+              </label>
+              <select id="company-select" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none">
+                <option value="">اختر شركة الشحن...</option>
+              </select>
+            </div>
+
+            <!-- التاريخ -->
+            <div>
+              <label for="entry-date" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                التاريخ <span class="text-rose-600">*</span>
+              </label>
+              <input id="entry-date" type="date" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none tabular-nums" />
+            </div>
+
+            <!-- عدد البوالص (shown for dispatch, adj_up, adj_down) -->
+            <div id="field-count-wrap">
+              <label id="label-count" for="waybills-count" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                عدد البوالص <span class="text-rose-600">*</span>
+              </label>
+              <input id="waybills-count" type="number" min="0" step="1" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none tabular-nums" />
+            </div>
+
+            <!-- القيمة / المبلغ (dispatch & payment) -->
+            <div id="field-amount-wrap">
+              <label id="label-amount" for="entry-amount" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                قيمة البوالص <span class="text-rose-600">*</span>
+              </label>
+              <input id="entry-amount" type="number" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none tabular-nums" />
+            </div>
+          </div>
+
+          <!-- حقول البوالص المُعدلة (زيادة / نقص) -->
+          <div id="adj-fields-wrap" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 bg-amber-50/50 border border-amber-200/80 rounded-2xl p-4">
+            <div>
+              <label for="adj-customer" class="block text-xs font-bold text-slate-700 mb-1.5">اسم العميل <span class="text-rose-600">*</span></label>
+              <input id="adj-customer" type="text" placeholder="مثال: أحمد محمود" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="adj-waybill-no" class="block text-xs font-bold text-slate-700 mb-1.5">رقم البوليصة <span class="text-rose-600">*</span></label>
+              <input id="adj-waybill-no" type="text" placeholder="مثال: WB-1042" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 tabular-nums" />
+            </div>
+            <div>
+              <label for="adj-before" class="block text-xs font-bold text-slate-700 mb-1.5">قيمة البوليصة قبل التعديل <span class="text-rose-600">*</span></label>
+              <input id="adj-before" type="number" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 tabular-nums" />
+            </div>
+            <div>
+              <label for="adj-after" class="block text-xs font-bold text-slate-700 mb-1.5">القيمة بعد التعديل <span class="text-rose-600">*</span></label>
+              <input id="adj-after" type="number" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">الفرق (بعد - قبل)</label>
+              <div id="adj-diff-preview" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-extrabold tabular-nums text-slate-900">0.00</div>
+            </div>
+          </div>
+
+          <!-- ملاحظات -->
+          <div>
+            <label for="entry-notes" class="block text-sm font-semibold text-slate-700 mb-1.5">ملاحظات</label>
+            <textarea id="entry-notes" rows="2" placeholder="أي تفاصيل إضافية أو رقم مرجعي للدفعة أو التسوية..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"></textarea>
+          </div>
+
+          <!-- Actions -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+            <div id="entry-mode-hint" class="text-xs sm:text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5">
+              يُضاف هذا الإدخال إلى إجمالي عدد البوالص وقيمة البوالص للشركة المختارة.
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <button id="btn-cancel-edit" type="button" class="hidden px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
+                إلغاء التعديل
+              </button>
+              <button id="btn-reset-form" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
+                تفريغ الحقول
+              </button>
+              <button id="btn-submit-entry" type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs transition flex items-center gap-2">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span id="submit-btn-label">حفظ الحركة</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Recent Entries Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">سجل الحركات المُدخلة</h3>
+            <p class="text-xs text-slate-500">إرسال بوالص، دفعات مستلمة، وتعديلات بالزيادة والنقص</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-type" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-700 outline-none focus:border-indigo-500">
+              <option value="">كل أنواع الحركات</option>
+              <option value="dispatch">إرسال بوالص</option>
+              <option value="payment">إثبات دفعة مُستلمة</option>
+              <option value="adj_up">بوالص مُعدلة بالزيادة</option>
+              <option value="adj_down">بوالص مُعدلة بالنقص</option>
+            </select>
+            <select id="filter-company" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-700 outline-none focus:border-indigo-500">
+              <option value="">كل الشركات</option>
+            </select>
+            <input id="filter-search" type="search" placeholder="بحث في الملاحظات..." class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-700 outline-none focus:border-indigo-500 w-44 sm:w-52" />
+            <button id="btn-export-entries-csv" type="button" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-50 text-slate-600 text-xs font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 whitespace-nowrap">نوع الحركة</th>
+                <th class="px-4 py-3 whitespace-nowrap">شركة الشحن</th>
+                <th class="px-4 py-3 whitespace-nowrap">التاريخ</th>
+                <th class="px-4 py-3 whitespace-nowrap">عدد البوالص</th>
+                <th class="px-4 py-3 whitespace-nowrap">القيمة / المبلغ</th>
+                <th class="px-4 py-3">ملاحظات</th>
+                <th class="px-4 py-3 whitespace-nowrap text-center">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="entries-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: SUMMARY REPORT PER SHIPPING COMPANY -->
+    <section id="view-report" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 print-card">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">تقرير إجمالي لكل شركة شحن</h2>
+            <p class="text-xs text-slate-500">إجمالي عدد البوالص، قيمة البوالص، الدفعات المُستلمة، صافي التعديلات، والفرق بين إجمالي القيمة والمُستلم</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <label class="text-xs text-slate-600 font-semibold">من:</label>
+            <input id="report-from" type="date" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm tabular-nums" />
+            <label class="text-xs text-slate-600 font-semibold">إلى:</label>
+            <input id="report-to" type="date" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm tabular-nums" />
+            <button id="btn-clear-report-dates" type="button" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50">الكل</button>
+            <button id="btn-export-report-csv" type="button" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Excel</span>
+            </button>
+            <button id="btn-print-report" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>طباعة</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-slate-50 text-slate-700 text-xs font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 whitespace-nowrap">شركة الشحن</th>
+                <th class="px-4 py-3 whitespace-nowrap">إجمالي عدد البوالص</th>
+                <th class="px-4 py-3 whitespace-nowrap">إجمالي قيمة البوالص</th>
+                <th class="px-4 py-3 whitespace-nowrap">إجمالي الدفعات المُستلمة</th>
+                <th class="px-4 py-3 whitespace-nowrap">البوالص المُعدلة بالزيادة</th>
+                <th class="px-4 py-3 whitespace-nowrap">البوالص المُعدلة بالنقص</th>
+                <th class="px-4 py-3 whitespace-nowrap">الفرق (القيمة - المُستلم)</th>
+              </tr>
+            </thead>
+            <tbody id="report-tbody" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="report-tfoot" class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Net Settlement & Close Period Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 print-card space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">تقرير الصافي وتصفية الفترة</h3>
+            <p class="text-xs text-slate-500">إجمالي القيمة + الزيادة - النقص - الدفعات المستلمة - مصاريف السيلز - قيمة الراجع من الصرفية</p>
+          </div>
+          <button id="btn-close-archive-period" type="button" class="no-print px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xs transition">
+            <i data-lucide="archive" class="w-4 h-4"></i>
+            <span>إغلاق الحركة وترحيل للأرشيف</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 no-print">
+          <div>
+            <label for="settlement-sales-expense" class="block text-xs font-bold text-slate-700 mb-1.5">مصاريف السيلز (إدخال يدوي)</label>
+            <input id="settlement-sales-expense" type="number" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm tabular-nums outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="settlement-disbursed-count" class="block text-xs font-bold text-slate-700 mb-1.5">عدد البوالص المنصرفة فعليًا</label>
+            <input id="settlement-disbursed-count" type="number" min="0" step="1" placeholder="0" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm tabular-nums outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="settlement-disbursed-value" class="block text-xs font-bold text-slate-700 mb-1.5">قيمة البوالص المنصرفة فعليًا</label>
+            <input id="settlement-disbursed-value" type="number" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm tabular-nums outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div id="settlement-breakdown" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-sm"></div>
+      </div>
+
+      <!-- Comparison Chart -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 print-card no-print">
+        <h3 class="text-base font-bold text-slate-900 mb-3">مقارنة إجمالي القيمة والدفعات المستلمة والفرق</h3>
+        <div class="relative h-72">
+          <canvas id="report-chart"></canvas>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- VIEW 4: ARCHIVE -->
+    <section id="view-archive" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 print-card space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">أرشيف الفترات المُغلقة</h2>
+            <p class="text-xs text-slate-500">كل تصفية تُرحّل هنا مع كامل تفاصيلها للرجوع إليها</p>
+          </div>
+          <span id="archive-count-badge" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold tabular-nums">0 فترة</span>
+        </div>
+        <div id="archive-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SETTINGS -->
+    <section id="view-settings" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Add Company Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="building-2" class="w-5 h-5 text-indigo-600"></i>
+            <h2 class="text-base font-bold text-slate-900">إضافة شركة شحن</h2>
+          </div>
+          <form id="company-form" class="space-y-3">
+            <div>
+              <label for="company-name-input" class="block text-sm font-semibold text-slate-700 mb-1">اسم شركة الشحن <span class="text-rose-600">*</span></label>
+              <input id="company-name-input" type="text" required placeholder="مثال: بوسطة، أرامكس، DHL..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="company-phone-input" class="block text-sm font-semibold text-slate-700 mb-1">رقم التواصل (اختياري)</label>
+              <input id="company-phone-input" type="text" placeholder="مثال: 010..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>إضافة إلى القائمة المنسدلة</span>
+            </button>
+          </form>
+
+          <div class="pt-4 border-t border-slate-100 space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">حساب الدخول والمزامنة السحابية</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="cfg-auth-user" type="text" placeholder="اسم المستخدم" class="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+              <input id="cfg-auth-pass" type="text" placeholder="كلمة المرور" class="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+            </div>
+            <button id="btn-save-auth" type="button" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">حفظ بيانات الدخول</button>
+            <input id="cfg-supabase-url" type="url" placeholder="Supabase Project URL (اختياري)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+            <input id="cfg-supabase-key" type="password" placeholder="Supabase Anon Key (اختياري)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-save-cloud" type="button" class="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-bold text-indigo-700 hover:bg-indigo-100">حفظ السحابة</button>
+              <button id="btn-sync-cloud" type="button" class="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-700 hover:bg-emerald-100">مزامنة الآن</button>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100 space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">إعدادات العملة والبيانات</h3>
+            <div>
+              <label for="currency-input" class="block text-xs font-semibold text-slate-600 mb-1">رمز العملة</label>
+              <input id="currency-input" type="text" value="ج.م" maxlength="10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-backup-json" type="button" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5">
+                <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+                <span>نسخة احتياطية</span>
+              </button>
+              <label class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="hard-drive-upload" class="w-4 h-4"></i>
+                <span>استعادة JSON</span>
+                <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+            </div>
+            <button id="btn-load-demo" type="button" class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition">
+              تحميل بيانات تجريبية للاختبار
+            </button>
+            <button id="btn-clear-all" type="button" class="w-full px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100 transition">
+              حذف جميع الحركات فقط
+            </button>
+          </div>
+        </div>
+
+        <!-- Companies List Card -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">شركات الشحن المُسجلة</h2>
+              <p class="text-xs text-slate-500">تظهر هذه الشركات مباشرة في القائمة المنسدلة داخل شاشة الإدخال</p>
+            </div>
+            <span id="companies-count-badge" class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold tabular-nums">0 شركة</span>
+          </div>
+          <div id="companies-list" class="divide-y divide-slate-100"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- In-page Confirm Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-900">تأكيد الحذف</h3>
+      <p id="confirm-message" class="text-sm text-slate-600">هل أنت متأكد من تنفيذ هذا الإجراء؟</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">إلغاء</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'waybills_tracker_v2';
+
+      const TYPE_META = {
+        dispatch: {
+          label: 'إرسال بوالص',
+          tag: 'شحن صادر',
+          icon: 'truck',
+          amountLabel: 'قيمة البوالص',
+          countLabel: 'عدد البوالص',
+          showCount: true,
+          badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+          iconBoxClass: 'bg-indigo-600 text-white',
+          hint: 'يُضاف هذا الإدخال إلى إجمالي عدد البوالص وقيمة البوالص للشركة المختارة.'
+        },
+        payment: {
+          label: 'إثبات دفعة مُستلمة',
+          tag: 'استلام نقدي',
+          icon: 'wallet',
+          amountLabel: 'قيمة الدفعة المُستلمة',
+          countLabel: 'عدد البوالص',
+          showCount: false,
+          badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+          iconBoxClass: 'bg-emerald-600 text-white',
+          hint: 'يُضاف هذا المبلغ إلى إجمالي الدفعات المُستلمة ويُخصم من الفرق (القيمة - المُستلم).'
+        },
+        adj_up: {
+          label: 'بوالص مُعدلة بالزيادة',
+          tag: 'زيادة مستحقات',
+          icon: 'arrow-up-right',
+          amountLabel: 'قيمة الزيادة',
+          countLabel: 'عدد البوالص المعدلة (اختياري)',
+          showCount: true,
+          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+          iconBoxClass: 'bg-amber-500 text-white',
+          hint: 'يُضاف إلى إجمالي البوالص المُعدلة بالزيادة (ويُحسب ضمن صافي التعديلات).'
+        },
+        adj_down: {
+          label: 'بوالص مُعدلة بالنقص',
+          tag: 'خصم / نقص',
+          icon: 'arrow-down-right',
+          amountLabel: 'قيمة النقص',
+          countLabel: 'عدد البوالص المعدلة (اختياري)',
+          showCount: true,
+          badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+          iconBoxClass: 'bg-rose-600 text-white',
+          hint: 'يُخصم من إجمالي البوالص المُعدلة (ويُحسب ضمن صافي التعديلات).'
+        }
+      };
+
+      const defaultState = {
+        currency: 'ج.م',
+        companies: [
+          { id: 'cmp-1', name: 'بوسطة', phone: '' },
+          { id: 'cmp-2', name: 'أرامكس', phone: '' },
+          { id: 'cmp-3', name: 'DHL', phone: '' }
+        ],
+        entries: [],
+        archives: [],
+        settlement: { salesExpense: 0, disbursedCount: 0, disbursedValue: 0 }
+      };
+
+      function loadState() {
+        try {
+          let raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            const legacyKeys = ['waybills_tracker_v1'];
+            for (const k of legacyKeys) {
+              const oldRaw = localStorage.getItem(k);
+              if (oldRaw) {
+                raw = oldRaw;
+                localStorage.setItem(STORAGE_KEY, oldRaw);
+                break;
+              }
+            }
+          }
+          if (!raw) return structuredClone(defaultState);
+          const parsed = JSON.parse(raw);
+          return {
+            currency: typeof parsed.currency === 'string' && parsed.currency.trim() ? parsed.currency.trim() : 'ج.م',
+            companies: Array.isArray(parsed.companies) ? parsed.companies : [],
+            entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+            archives: Array.isArray(parsed.archives) ? parsed.archives : [],
+            settlement: parsed.settlement && typeof parsed.settlement === 'object'
+              ? {
+                  salesExpense: Number(parsed.settlement.salesExpense) || 0,
+                  disbursedCount: Number(parsed.settlement.disbursedCount) || 0,
+                  disbursedValue: Number(parsed.settlement.disbursedValue) || 0
+                }
+              : { salesExpense: 0, disbursedCount: 0, disbursedValue: 0 }
+          };
+        } catch (e) {
+          return structuredClone(defaultState);
+        }
+      }
+
+      function saveState() {
+        memoryFallback = JSON.stringify(state);
+        lastSavedAt = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        try {
+          localStorage.setItem(STORAGE_KEY, memoryFallback);
+          updateSaveStatus(true);
+        } catch (e) {
+          updateSaveStatus(false);
+          showToast('تم حفظ الحركة في الجلسة الحالية (تعذر الوصول للتخزين الدائم)', 'error');
+        }
+      }
+
+      let state = loadState();
+      let memoryFallback = null;
+      let lastSavedAt = '';
+
+      function updateSaveStatus(persisted) {
+        const el = document.getElementById('save-status-text');
+        if (!el) return;
+        const count = state.entries.length;
+        const timePart = lastSavedAt ? ` • ${lastSavedAt}` : '';
+        el.textContent = persisted
+          ? `محفوظ (${count} حركة)${timePart}`
+          : `في الذاكرة (${count} حركة)`;
+      }
+      let chartInstance = null;
+      let pendingConfirmCallback = null;
+
+      const views = {
+        entry: document.getElementById('view-entry'),
+        report: document.getElementById('view-report'),
+        archive: document.getElementById('view-archive'),
+        settings: document.getElementById('view-settings')
+      };
+      const tabs = {
+        entry: document.getElementById('tab-entry'),
+        report: document.getElementById('tab-report'),
+        archive: document.getElementById('tab-archive'),
+        settings: document.getElementById('tab-settings')
+      };
+
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = `${type === 'error' ? 'bg-rose-600' : 'bg-slate-900'} text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold transition`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 250);
+        }, 2800);
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        pendingConfirmCallback = onConfirm;
+        const modal = document.getElementById('confirm-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeConfirm() {
+        pendingConfirmCallback = null;
+        const modal = document.getElementById('confirm-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      document.getElementById('confirm-cancel').addEventListener('click', closeConfirm);
+      document.getElementById('confirm-ok').addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirm();
+        if (typeof cb === 'function') cb();
+      });
+
+      function formatNumber(n) {
+        const num = Number(n) || 0;
+        return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(num);
+      }
+
+      function formatMoney(n) {
+        return `${formatNumber(n)} ${state.currency}`;
+      }
+
+      function formatSignedMoney(n) {
+        const num = Number(n) || 0;
+        const prefix = num > 0 ? '+' : '';
+        return `${prefix}${formatNumber(num)} ${state.currency}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function switchTab(tabName) {
+        Object.keys(views).forEach((key) => {
+          views[key].classList.toggle('hidden', key !== tabName);
+          const active = key === tabName;
+          tabs[key].className = active
+            ? 'nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-indigo-700 shadow-sm'
+            : 'nav-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+        });
+        if (tabName === 'report') {
+          renderReport();
+        }
+      }
+
+      tabs.entry.addEventListener('click', () => switchTab('entry'));
+      tabs.report.addEventListener('click', () => switchTab('report'));
+      tabs.archive.addEventListener('click', () => { renderArchiveList(); switchTab('archive'); });
+      tabs.settings.addEventListener('click', () => switchTab('settings'));
+      document.getElementById('btn-go-settings-inline').addEventListener('click', () => switchTab('settings'));
+
+      const entryDateInput = document.getElementById('entry-date');
+      entryDateInput.value = new Date().toISOString().slice(0, 10);
+
+      function isAdjustmentType(type) {
+        return type === 'adj_up' || type === 'adj_down';
+      }
+
+      function updateAdjDiffPreview() {
+        const beforeVal = Number(document.getElementById('adj-before').value) || 0;
+        const afterVal = Number(document.getElementById('adj-after').value) || 0;
+        const diff = afterVal - beforeVal;
+        const el = document.getElementById('adj-diff-preview');
+        el.textContent = formatSignedMoney(diff);
+        el.className = `w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-extrabold tabular-nums ${diff > 0 ? 'text-amber-700' : diff < 0 ? 'text-rose-700' : 'text-slate-900'}`;
+      }
+
+      document.getElementById('adj-before').addEventListener('input', updateAdjDiffPreview);
+      document.getElementById('adj-after').addEventListener('input', updateAdjDiffPreview);
+
+      function setEntryType(type) {
+        const meta = TYPE_META[type] || TYPE_META.dispatch;
+        const isAdj = isAdjustmentType(type);
+        document.getElementById('entry-type').value = type;
+        document.getElementById('label-amount').innerHTML = `${meta.amountLabel} <span class="text-rose-600">*</span>`;
+        document.getElementById('label-count').textContent = meta.countLabel;
+        document.getElementById('field-count-wrap').classList.toggle('hidden', !meta.showCount);
+        document.getElementById('field-amount-wrap').classList.toggle('hidden', isAdj);
+        document.getElementById('entry-amount').required = !isAdj;
+        const adjWrap = document.getElementById('adj-fields-wrap');
+        adjWrap.classList.toggle('hidden', !isAdj);
+        adjWrap.classList.toggle('grid', isAdj);
+        document.getElementById('adj-customer').required = isAdj;
+        document.getElementById('adj-waybill-no').required = isAdj;
+        document.getElementById('adj-before').required = isAdj;
+        document.getElementById('adj-after').required = isAdj;
+        document.getElementById('entry-mode-hint').textContent = meta.hint;
+        updateAdjDiffPreview();
+
+        document.querySelectorAll('.entry-type-btn').forEach((btn) => {
+          const btnType = btn.getAttribute('data-type');
+          const isActive = btnType === type;
+          const ringMap = {
+            dispatch: 'ring-indigo-300 text-indigo-900',
+            payment: 'ring-emerald-300 text-emerald-900',
+            adj_up: 'ring-amber-300 text-amber-900',
+            adj_down: 'ring-rose-300 text-rose-900'
+          };
+          btn.className = isActive
+            ? `entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white shadow-xs ring-1 ${ringMap[btnType] || 'ring-indigo-300 text-indigo-900'}`
+            : 'entry-type-btn flex items-center gap-2.5 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition text-slate-700 hover:bg-white/80';
+        });
+      }
+
+      document.getElementById('entry-type-tabs').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('.entry-type-btn');
+        if (!btn) return;
+        setEntryType(btn.getAttribute('data-type'));
+      });
+
+      function renderCompanyDropdowns() {
+        const select = document.getElementById('company-select');
+        const filterSelect = document.getElementById('filter-company');
+        const currentVal = select.value;
+        const currentFilter = filterSelect.value;
+
+        select.innerHTML = '<option value="">اختر شركة الشحن...</option>';
+        filterSelect.innerHTML = '<option value="">كل الشركات</option>';
+
+        state.companies.forEach((c) => {
+          const opt1 = document.createElement('option');
+          opt1.value = c.id;
+          opt1.textContent = c.name;
+          select.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = c.id;
+          opt2.textContent = c.name;
+          filterSelect.appendChild(opt2);
+        });
+
+        if (state.companies.some((c) => c.id === currentVal)) select.value = currentVal;
+        if (state.companies.some((c) => c.id === currentFilter)) filterSelect.value = currentFilter;
+      }
+
+      function getCompanyName(id) {
+        const found = state.companies.find((c) => c.id === id);
+        return found ? found.name : 'شركة محذوفة';
+      }
+
+      function aggregateEntries(entries) {
+        const totals = {
+          count: 0,
+          value: 0,
+          received: 0,
+          adjUp: 0,
+          adjDown: 0,
+          netAdjusted: 0,
+          diff: 0
+        };
+        entries.forEach((e) => {
+          const amt = Number(e.amount) || 0;
+          const cnt = Number(e.count) || 0;
+          if (e.type === 'dispatch') {
+            totals.count += cnt;
+            totals.value += amt;
+          } else if (e.type === 'payment') {
+            totals.received += amt;
+          } else if (e.type === 'adj_up') {
+            totals.count += cnt;
+            const diffAmt = (typeof e.diffValue === 'number') ? Math.max(0, e.diffValue) : amt;
+            totals.adjUp += diffAmt;
+          } else if (e.type === 'adj_down') {
+            totals.count = Math.max(0, totals.count - cnt);
+            const diffAmt = (typeof e.diffValue === 'number') ? Math.max(0, Math.abs(e.diffValue)) : amt;
+            totals.adjDown += diffAmt;
+          }
+        });
+        totals.netAdjusted = totals.adjUp - totals.adjDown;
+        totals.diff = totals.value - totals.received;
+        return totals;
+      }
+
+      function renderKPIs() {
+        const t = aggregateEntries(state.entries);
+        document.getElementById('kpi-count').textContent = formatNumber(t.count);
+        document.getElementById('kpi-value').textContent = formatMoney(t.value);
+        document.getElementById('kpi-received').textContent = formatMoney(t.received);
+        document.getElementById('kpi-adj-up').textContent = formatMoney(t.adjUp);
+        document.getElementById('kpi-adj-down').textContent = formatMoney(t.adjDown);
+        const diffEl = document.getElementById('kpi-diff');
+        diffEl.textContent = formatMoney(t.diff);
+        diffEl.className = `text-xl sm:text-2xl font-extrabold mt-1 tabular-nums ${t.diff > 0 ? 'text-rose-700' : t.diff < 0 ? 'text-emerald-700' : 'text-slate-900'}`;
+      }
+
+      function renderEntriesTable() {
+        const typeFilter = document.getElementById('filter-type').value;
+        const companyFilter = document.getElementById('filter-company').value;
+        const search = document.getElementById('filter-search').value.trim().toLowerCase();
+
+        const filtered = state.entries.filter((e) => {
+          if (typeFilter && e.type !== typeFilter) return false;
+          if (companyFilter && e.companyId !== companyFilter) return false;
+          if (search) {
+            const cName = getCompanyName(e.companyId).toLowerCase();
+            const notes = String(e.notes || '').toLowerCase();
+            if (!cName.includes(search) && !notes.includes(search)) return false;
+          }
+          return true;
+        });
+
+        const tbody = document.getElementById('entries-tbody');
+        if (!filtered.length) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                لا توجد حركات مسجلة مطابقة للبحث. اختر نوع الحركة من الأعلى وابدأ الإدخال.
+              </td>
+            </tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map((e) => {
+          const meta = TYPE_META[e.type] || TYPE_META.dispatch;
+          const isAdj = isAdjustmentType(e.type);
+          const diffVal = (Number(e.afterValue) || 0) - (Number(e.beforeValue) || 0);
+          const amountDisplay = isAdj
+            ? `${escapeHtml(e.customer || '')} • بوليصة ${escapeHtml(e.waybillNo || '')} (${formatMoney(e.beforeValue)} ← ${formatMoney(e.afterValue)} | فرق: ${formatSignedMoney(diffVal)})`
+            : formatMoney(e.amount);
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="px-4 py-3 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${meta.badgeClass}">
+                  <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
+                  <span>${escapeHtml(meta.label)}</span>
+                  <span class="opacity-75 font-semibold">• ${escapeHtml(meta.tag)}</span>
+                </span>
+              </td>
+              <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(getCompanyName(e.companyId))}</td>
+              <td class="px-4 py-3 text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(e.date)}</td>
+              <td class="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">${meta.showCount ? formatNumber(e.count) : '—'}</td>
+              <td class="px-4 py-3 font-bold tabular-nums whitespace-nowrap">${amountDisplay}</td>
+              <td class="px-4 py-3 text-slate-600 max-w-xs truncate" title="${escapeHtml(e.notes)}">${escapeHtml(e.notes || '—')}</td>
+              <td class="px-4 py-3 whitespace-nowrap text-center">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-id="${escapeHtml(e.id)}" class="btn-edit-entry p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50" title="تعديل">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" data-delete-id="${escapeHtml(e.id)}" class="btn-delete-entry p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>`;
+        }).join('');
+
+        lucide.createIcons();
+      }
+
+      function resetEntryForm() {
+        const currentType = document.getElementById('entry-type').value || 'dispatch';
+        document.getElementById('entry-id').value = '';
+        document.getElementById('form-title').textContent = 'شاشة إدخال حركات البوالص';
+        document.getElementById('submit-btn-label').textContent = 'حفظ الحركة';
+        document.getElementById('btn-cancel-edit').classList.add('hidden');
+        document.getElementById('waybills-count').value = '';
+        document.getElementById('entry-amount').value = '';
+        document.getElementById('adj-customer').value = '';
+        document.getElementById('adj-waybill-no').value = '';
+        document.getElementById('adj-before').value = '';
+        document.getElementById('adj-after').value = '';
+        document.getElementById('entry-notes').value = '';
+        entryDateInput.value = new Date().toISOString().slice(0, 10);
+        setEntryType(currentType);
+      }
+
+      document.getElementById('btn-reset-form').addEventListener('click', resetEntryForm);
+      document.getElementById('btn-cancel-edit').addEventListener('click', resetEntryForm);
+
+      document.getElementById('waybill-form').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const companyId = document.getElementById('company-select').value;
+        if (!companyId) {
+          showToast('يرجى اختيار شركة الشحن أولًا', 'error');
+          return;
+        }
+        const entryId = document.getElementById('entry-id').value;
+        const type = document.getElementById('entry-type').value || 'dispatch';
+        const isAdj = isAdjustmentType(type);
+        const beforeValue = Math.max(0, parseFloat(document.getElementById('adj-before').value) || 0);
+        const afterValue = Math.max(0, parseFloat(document.getElementById('adj-after').value) || 0);
+        const diffValue = afterValue - beforeValue;
+        const amount = isAdj
+          ? Math.abs(diffValue)
+          : Math.max(0, parseFloat(document.getElementById('entry-amount').value) || 0);
+
+        const payload = {
+          id: entryId || ('ent-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+          type,
+          companyId,
+          date: entryDateInput.value,
+          count: Math.max(0, parseInt(document.getElementById('waybills-count').value, 10) || 0),
+          amount,
+          customer: isAdj ? document.getElementById('adj-customer').value.trim() : '',
+          waybillNo: isAdj ? document.getElementById('adj-waybill-no').value.trim() : '',
+          beforeValue: isAdj ? beforeValue : 0,
+          afterValue: isAdj ? afterValue : 0,
+          diffValue: isAdj ? diffValue : 0,
+          notes: document.getElementById('entry-notes').value.trim()
+        };
+
+        if (entryId) {
+          const idx = state.entries.findIndex((x) => x.id === entryId);
+          if (idx !== -1) state.entries[idx] = payload;
+          showToast('تم تحديث الحركة بنجاح');
+        } else {
+          state.entries.unshift(payload);
+          showToast('تم حفظ الحركة بنجاح');
+        }
+
+        saveState();
+        resetEntryForm();
+        renderAll();
+      });
+
+      document.getElementById('entries-tbody').addEventListener('click', (ev) => {
+        const editBtn = ev.target.closest('.btn-edit-entry');
+        if (editBtn) {
+          const id = editBtn.getAttribute('data-edit-id');
+          const item = state.entries.find((x) => x.id === id);
+          if (!item) return;
+          document.getElementById('entry-id').value = item.id;
+          setEntryType(item.type || 'dispatch');
+          document.getElementById('company-select').value = item.companyId;
+          entryDateInput.value = item.date;
+          document.getElementById('waybills-count').value = item.count || '';
+          document.getElementById('entry-amount').value = item.amount || '';
+          document.getElementById('adj-customer').value = item.customer || '';
+          document.getElementById('adj-waybill-no').value = item.waybillNo || '';
+          document.getElementById('adj-before').value = item.beforeValue || '';
+          document.getElementById('adj-after').value = item.afterValue || '';
+          updateAdjDiffPreview();
+          document.getElementById('entry-notes').value = item.notes || '';
+          document.getElementById('form-title').textContent = 'تعديل الحركة';
+          document.getElementById('submit-btn-label').textContent = 'تحديث الحركة';
+          document.getElementById('btn-cancel-edit').classList.remove('hidden');
+          switchTab('entry');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+
+        const delBtn = ev.target.closest('.btn-delete-entry');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-delete-id');
+          openConfirm('حذف الحركة', 'هل أنت متأكد من حذف هذا السجل؟', () => {
+            state.entries = state.entries.filter((x) => x.id !== id);
+            saveState();
+            renderAll();
+            showToast('تم حذف الحركة');
+          });
+        }
+      });
+
+      document.getElementById('filter-type').addEventListener('change', renderEntriesTable);
+      document.getElementById('filter-company').addEventListener('change', renderEntriesTable);
+      document.getElementById('filter-search').addEventListener('input', renderEntriesTable);
+
+      function getFilteredReportEntries() {
+        const from = document.getElementById('report-from').value;
+        const to = document.getElementById('report-to').value;
+        return state.entries.filter((e) => {
+          if (from && e.date < from) return false;
+          if (to && e.date > to) return false;
+          return true;
+        });
+      }
+
+      function buildCompanyReportRows() {
+        const entries = getFilteredReportEntries();
+        const grouped = new Map();
+
+        state.companies.forEach((c) => grouped.set(c.id, []));
+        entries.forEach((e) => {
+          if (!grouped.has(e.companyId)) grouped.set(e.companyId, []);
+          grouped.get(e.companyId).push(e);
+        });
+
+        return Array.from(grouped.entries()).map(([companyId, list]) => {
+          const t = aggregateEntries(list);
+          return {
+            companyId,
+            name: getCompanyName(companyId),
+            ...t
+          };
+        });
+      }
+
+      function renderReport() {
+        const rows = buildCompanyReportRows();
+        const tbody = document.getElementById('report-tbody');
+        const tfoot = document.getElementById('report-tfoot');
+
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">لا توجد بيانات للتقرير.</td></tr>`;
+          tfoot.innerHTML = '';
+          return;
+        }
+
+        tbody.innerHTML = rows.map((r) => {
+          const diffColor = r.diff > 0 ? 'text-rose-700' : r.diff < 0 ? 'text-emerald-700' : 'text-slate-700';
+          return `
+            <tr class="hover:bg-slate-50/80">
+              <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.name)}</td>
+              <td class="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">${formatNumber(r.count)}</td>
+              <td class="px-4 py-3 tabular-nums whitespace-nowrap">${formatMoney(r.value)}</td>
+              <td class="px-4 py-3 text-emerald-700 font-semibold tabular-nums whitespace-nowrap">${formatMoney(r.received)}</td>
+              <td class="px-4 py-3 text-amber-700 font-semibold tabular-nums whitespace-nowrap">${formatMoney(r.adjUp)}</td>
+              <td class="px-4 py-3 text-rose-700 font-semibold tabular-nums whitespace-nowrap">${formatMoney(r.adjDown)}</td>
+              <td class="px-4 py-3 font-extrabold tabular-nums whitespace-nowrap ${diffColor}">${formatMoney(r.diff)}</td>
+            </tr>`;
+        }).join('');
+
+        const grand = rows.reduce((acc, r) => {
+          acc.count += r.count;
+          acc.value += r.value;
+          acc.received += r.received;
+          acc.adjUp += r.adjUp;
+          acc.adjDown += r.adjDown;
+          acc.diff += r.diff;
+          return acc;
+        }, { count: 0, value: 0, received: 0, adjUp: 0, adjDown: 0, diff: 0 });
+
+        const grandDiffColor = grand.diff > 0 ? 'text-rose-700' : grand.diff < 0 ? 'text-emerald-700' : 'text-slate-900';
+        tfoot.innerHTML = `
+          <tr>
+            <td class="px-4 py-3">الإجمالي الكلي</td>
+            <td class="px-4 py-3 tabular-nums">${formatNumber(grand.count)}</td>
+            <td class="px-4 py-3 tabular-nums">${formatMoney(grand.value)}</td>
+            <td class="px-4 py-3 text-emerald-800 tabular-nums">${formatMoney(grand.received)}</td>
+            <td class="px-4 py-3 text-amber-800 tabular-nums">${formatMoney(grand.adjUp)}</td>
+            <td class="px-4 py-3 text-rose-800 tabular-nums">${formatMoney(grand.adjDown)}</td>
+            <td class="px-4 py-3 tabular-nums ${grandDiffColor}">${formatMoney(grand.diff)}</td>
+          </tr>`;
+
+        renderSettlement(grand);
+        renderArchiveList();
+        renderChart(rows);
+      }
+
+      function syncSettlementInputs() {
+        document.getElementById('settlement-sales-expense').value = state.settlement.salesExpense || '';
+        document.getElementById('settlement-disbursed-count').value = state.settlement.disbursedCount || '';
+        document.getElementById('settlement-disbursed-value').value = state.settlement.disbursedValue || '';
+      }
+
+      ['settlement-sales-expense', 'settlement-disbursed-count', 'settlement-disbursed-value'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', () => {
+          state.settlement = {
+            salesExpense: Math.max(0, parseFloat(document.getElementById('settlement-sales-expense').value) || 0),
+            disbursedCount: Math.max(0, parseInt(document.getElementById('settlement-disbursed-count').value, 10) || 0),
+            disbursedValue: Math.max(0, parseFloat(document.getElementById('settlement-disbursed-value').value) || 0)
+          };
+          saveState();
+          renderSettlement(aggregateEntries(getFilteredReportEntries()));
+        });
+      });
+
+      function renderSettlement(grand) {
+        const salesExpense = Number(state.settlement.salesExpense) || 0;
+        const disbursedCount = Number(state.settlement.disbursedCount) || 0;
+        const disbursedValue = Number(state.settlement.disbursedValue) || 0;
+        const adjustedTotalValue = grand.value + grand.adjUp - grand.adjDown;
+        const returnCount = Math.max(0, grand.count - disbursedCount);
+        const returnValue = Math.max(0, adjustedTotalValue - disbursedValue);
+        const netFinal = disbursedValue - grand.received - salesExpense;
+
+        const box = document.getElementById('settlement-breakdown');
+        const items = [
+          { label: 'إجمالي قيمة البوالص', val: formatMoney(grand.value), cls: 'text-indigo-700' },
+          { label: '+ المعدلة بالزيادة', val: formatMoney(grand.adjUp), cls: 'text-amber-700' },
+          { label: '- المعدلة بالنقص', val: formatMoney(grand.adjDown), cls: 'text-orange-700' },
+          { label: '- الدفعات المستلمة', val: formatMoney(grand.received), cls: 'text-emerald-700' },
+          { label: '- مصاريف السيلز', val: formatMoney(salesExpense), cls: 'text-slate-700' },
+          { label: 'راجع الصرفية (تلقائي)', val: `${formatNumber(returnCount)} / ${formatMoney(returnValue)}`, cls: 'text-rose-700' },
+          { label: 'الصافي النهائي', val: formatMoney(netFinal), cls: netFinal >= 0 ? 'text-indigo-800' : 'text-rose-700' }
+        ];
+        box.innerHTML = items.map((it) => `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div class="text-[11px] font-semibold text-slate-500">${it.label}</div>
+            <div class="text-sm sm:text-base font-extrabold mt-1 tabular-nums ${it.cls}">${it.val}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderArchiveList() {
+        const list = document.getElementById('archive-list');
+        const badge = document.getElementById('archive-count-badge');
+        badge.textContent = `${state.archives.length} فترة`;
+        if (!state.archives.length) {
+          list.innerHTML = `<div class="text-center text-slate-400 text-sm py-6">لا توجد فترات مُرحّلة في الأرشيف بعد.</div>`;
+          return;
+        }
+        list.innerHTML = state.archives.map((arc, idx) => `
+          <div class="rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/40">
+            <div class="space-y-1">
+              <div class="font-bold text-slate-900 text-sm">فترة مُغلقة #${state.archives.length - idx} — بتاريخ ${escapeHtml(arc.closedAt)}</div>
+              <div class="text-xs text-slate-600 flex flex-wrap gap-3 tabular-nums">
+                <span>عدد الحركات: <strong>${arc.entries.length}</strong></span>
+                <span>إجمالي القيمة: <strong>${formatMoney(arc.totals.value)}</strong></span>
+                <span>الزيادة: <strong>${formatMoney(arc.totals.adjUp)}</strong></span>
+                <span>النقص: <strong>${formatMoney(arc.totals.adjDown)}</strong></span>
+                <span>المستلم: <strong>${formatMoney(arc.totals.received)}</strong></span>
+                <span>مصاريف السيلز: <strong>${formatMoney(arc.settlement.salesExpense)}</strong></span>
+                <span>راجع الصرفية: <strong>${formatNumber(arc.settlement.returnCount)} (${formatMoney(arc.settlement.returnValue)})</strong></span>
+                <span>الصافي النهائي: <strong>${formatMoney(arc.netFinal)}</strong></span>
+              </div>
+            </div>
+            <button type="button" data-arc-export="${escapeHtml(arc.id)}" class="btn-export-archive px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shrink-0">
+              تصدير JSON
+            </button>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('archive-list').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('.btn-export-archive');
+        if (!btn) return;
+        const id = btn.getAttribute('data-arc-export');
+        const arc = state.archives.find((a) => a.id === id);
+        if (!arc) return;
+        const blob = new Blob([JSON.stringify(arc, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `archive-${arc.closedAt}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('btn-close-archive-period').addEventListener('click', () => {
+        if (!state.entries.length) {
+          showToast('لا توجد حركات نشطة لإغلاقها', 'error');
+          return;
+        }
+        openConfirm(
+          'إغلاق الحركة وترحيل للأرشيف',
+          'سيتم حفظ التقرير والحركات الحالية في الأرشيف وتصفير مصاريف السيلز والراجع للبدء بفترة جديدة. هل تريد المتابعة؟',
+          () => {
+            const totals = aggregateEntries(state.entries);
+            const settlement = { ...state.settlement };
+            const adjustedTotalValue = totals.value + totals.adjUp - totals.adjDown;
+            const returnCount = Math.max(0, totals.count - settlement.disbursedCount);
+            const returnValue = Math.max(0, adjustedTotalValue - settlement.disbursedValue);
+            const netFinal = settlement.disbursedValue - totals.received - settlement.salesExpense;
+            state.archives.unshift({
+              id: 'arc-' + Date.now(),
+              closedAt: new Date().toISOString().slice(0, 10),
+              entries: structuredClone(state.entries),
+              totals,
+              settlement: { ...settlement, returnCount, returnValue },
+              netFinal
+            });
+            state.entries = [];
+            state.settlement = { salesExpense: 0, disbursedCount: 0, disbursedValue: 0 };
+            saveState();
+            syncSettlementInputs();
+            renderAll();
+            renderReport();
+            showToast('تم إغلاق الفترة وترحيلها إلى الأرشيف');
+          }
+        );
+      });
+
+      function renderChart(rows) {
+        const canvas = document.getElementById('report-chart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        if (chartInstance) chartInstance.destroy();
+
+        chartInstance = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: rows.map((r) => r.name),
+            datasets: [
+              { label: 'إجمالي قيمة البوالص', data: rows.map((r) => r.value), backgroundColor: '#4f46e5', borderRadius: 6 },
+              { label: 'إجمالي الدفعات المستلمة', data: rows.map((r) => r.received), backgroundColor: '#10b981', borderRadius: 6 },
+              { label: 'الفرق (القيمة - المستلم)', data: rows.map((r) => r.diff), backgroundColor: '#f43f5e', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'top' } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+      }
+
+      document.getElementById('report-from').addEventListener('change', renderReport);
+      document.getElementById('report-to').addEventListener('change', renderReport);
+      document.getElementById('btn-clear-report-dates').addEventListener('click', () => {
+        document.getElementById('report-from').value = '';
+        document.getElementById('report-to').value = '';
+        renderReport();
+      });
+      document.getElementById('btn-print-report').addEventListener('click', () => window.print());
+
+      function downloadExcel(filename, sheetName, headers, rows) {
+        const xmlCell = (val) => {
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            return `<Cell><Data ss:Type="Number">${val}</Data></Cell>`;
+          }
+          const escaped = escapeHtml(String(val ?? ''));
+          return `<Cell><Data ss:Type="String">${escaped}</Data></Cell>`;
+        };
+        const headerXml = `<Row>${headers.map(xmlCell).join('')}</Row>`;
+        const bodyXml = rows.map((r) => `<Row>${r.map(xmlCell).join('')}</Row>`).join('');
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="${escapeHtml(sheetName)}" ss:RightToLeft="1">
+    <Table>${headerXml}${bodyXml}</Table>
+  </Worksheet>
+</Workbook>`;
+        const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('btn-export-entries-csv').addEventListener('click', () => {
+        const headers = ['نوع الحركة', 'شركة الشحن', 'التاريخ', 'عدد البوالص', 'العميل', 'رقم البوليصة', 'قبل التعديل', 'بعد التعديل', 'القيمة / المبلغ', 'ملاحظات'];
+        const rows = state.entries.map((e) => [
+          (TYPE_META[e.type] || TYPE_META.dispatch).label,
+          getCompanyName(e.companyId),
+          e.date,
+          Number(e.count) || 0,
+          e.customer || '',
+          e.waybillNo || '',
+          Number(e.beforeValue) || 0,
+          Number(e.afterValue) || 0,
+          Number(e.amount) || 0,
+          e.notes || ''
+        ]);
+        downloadExcel('waybills-entries.xls', 'سجل الحركات', headers, rows);
+      });
+
+      document.getElementById('btn-export-report-csv').addEventListener('click', () => {
+        const rowsData = buildCompanyReportRows();
+        const headers = ['شركة الشحن', 'إجمالي عدد البوالص', 'إجمالي قيمة البوالص', 'إجمالي الدفعات المستلمة', 'البوالص المعدلة بالزيادة', 'البوالص المعدلة بالنقص', 'الفرق (القيمة - المستلم)'];
+        const rows = rowsData.map((r) => [r.name, r.count, r.value, r.received, r.adjUp, r.adjDown, r.diff]);
+        downloadExcel('waybills-company-report.xls', 'تقرير الشركات', headers, rows);
+      });
+
+      function renderCompaniesList() {
+        const list = document.getElementById('companies-list');
+        document.getElementById('companies-count-badge').textContent = `${state.companies.length} شركة`;
+        if (!state.companies.length) {
+          list.innerHTML = `<div class="py-8 text-center text-slate-400 text-sm">لم يتم إضافة أي شركة شحن بعد.</div>`;
+          return;
+        }
+        list.innerHTML = state.companies.map((c) => {
+          const entryCount = state.entries.filter((e) => e.companyId === c.id).length;
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-slate-900 text-sm">${escapeHtml(c.name)}</div>
+                <div class="text-xs text-slate-500">${c.phone ? 'هاتف: ' + escapeHtml(c.phone) + ' • ' : ''}${entryCount} حركة</div>
+              </div>
+              <button type="button" data-cmp-delete="${escapeHtml(c.id)}" class="btn-delete-company px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold">
+                حذف
+              </button>
+            </div>`;
+        }).join('');
+      }
+
+      document.getElementById('company-form').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const nameInput = document.getElementById('company-name-input');
+        const phoneInput = document.getElementById('company-phone-input');
+        const name = nameInput.value.trim();
+        if (!name) return;
+
+        if (state.companies.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) {
+          showToast('اسم شركة الشحن موجود بالفعل', 'error');
+          return;
+        }
+
+        state.companies.push({
+          id: 'cmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          name,
+          phone: phoneInput.value.trim()
+        });
+        saveState();
+        nameInput.value = '';
+        phoneInput.value = '';
+        renderCompanyDropdowns();
+        renderCompaniesList();
+        showToast('تمت إضافة شركة الشحن إلى القائمة المنسدلة');
+      });
+
+      document.getElementById('companies-list').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('.btn-delete-company');
+        if (!btn) return;
+        const id = btn.getAttribute('data-cmp-delete');
+        const cmp = state.companies.find((c) => c.id === id);
+        if (!cmp) return;
+        openConfirm('حذف شركة الشحن', `هل تريد حذف "${cmp.name}" من القائمة؟ ستبقى الحركات المرتبطة بها محفوظة.`, () => {
+          state.companies = state.companies.filter((c) => c.id !== id);
+          saveState();
+          renderCompanyDropdowns();
+          renderCompaniesList();
+          showToast('تم حذف شركة الشحن');
+        });
+      });
+
+      const currencyInput = document.getElementById('currency-input');
+      currencyInput.value = state.currency;
+      currencyInput.addEventListener('change', () => {
+        state.currency = currencyInput.value.trim() || 'ج.م';
+        currencyInput.value = state.currency;
+        saveState();
+        renderAll();
+        showToast('تم تحديث رمز العملة');
+      });
+
+      document.getElementById('btn-backup-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `waybills-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('import-json-input').addEventListener('change', (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (!Array.isArray(parsed.companies) || !Array.isArray(parsed.entries)) {
+              showToast('ملف النسخة الاحتياطية غير صالح', 'error');
+              return;
+            }
+            state = {
+              currency: typeof parsed.currency === 'string' && parsed.currency.trim() ? parsed.currency.trim() : 'ج.م',
+              companies: parsed.companies,
+              entries: parsed.entries
+            };
+            currencyInput.value = state.currency;
+            saveState();
+            renderAll();
+            showToast('تمت استعادة البيانات بنجاح');
+          } catch (e) {
+            showToast('تعذر قراءة ملف JSON', 'error');
+          }
+        };
+        reader.readAsText(file);
+        ev.target.value = '';
+      });
+
+      document.getElementById('btn-load-demo').addEventListener('click', () => {
+        openConfirm('تحميل بيانات تجريبية', 'سيتم إضافة حركات تجريبية (إرسال، دفعات، تعديل بالزيادة والنقص).', () => {
+          if (!state.companies.length) state.companies = structuredClone(defaultState.companies);
+          const c1 = state.companies[0].id;
+          const c2 = (state.companies[1] || state.companies[0]).id;
+          state.entries.unshift(
+            { id: 'demo-1', type: 'dispatch', companyId: c1, date: '2026-12-10', count: 50, amount: 20000, notes: 'إرسال الأسبوع الأول' },
+            { id: 'demo-2', type: 'payment', companyId: c1, date: '2026-12-15', count: 0, amount: 15000, notes: 'دفعة تحويل بنكي' },
+            { id: 'demo-3', type: 'adj_up', companyId: c1, date: '2026-12-18', count: 2, amount: 1200, notes: 'تعديل بالزيادة لفرق وزن' },
+            { id: 'demo-4', type: 'adj_down', companyId: c2, date: '2026-12-20', count: 1, amount: 600, notes: 'تعديل بالنقص لمرتجع' }
+          );
+          saveState();
+          renderAll();
+          showToast('تم تحميل البيانات التجريبية');
+        });
+      });
+
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        openConfirm('حذف جميع الحركات', 'سيتم حذف جميع الحركات مع الاحتفاظ بشركات الشحن.', () => {
+          state.entries = [];
+          saveState();
+          renderAll();
+          showToast('تم حذف جميع الحركات');
+        });
+      });
+
+      function renderAll() {
+        renderCompanyDropdowns();
+        renderKPIs();
+        renderEntriesTable();
+        renderCompaniesList();
+        if (!views.report.classList.contains('hidden')) renderReport();
+        updateSaveStatus(true);
+        lucide.createIcons();
+      }
+
+      const AUTH_KEY = 'waybills_auth_v1';
+      const CLOUD_KEY = 'waybills_cloud_v1';
+      const SESSION_KEY = 'waybills_session_v1';
+
+      function getAuthConfig() {
+        try {
+          const raw = localStorage.getItem(AUTH_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return { user: 'admin', pass: '1234' };
+      }
+
+      function getCloudConfig() {
+        try {
+          const raw = localStorage.getItem(CLOUD_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return { url: '', key: '' };
+      }
+
+      const authCfg = getAuthConfig();
+      const cloudCfg = getCloudConfig();
+      document.getElementById('cfg-auth-user').value = authCfg.user || 'admin';
+      document.getElementById('cfg-auth-pass').value = authCfg.pass || '1234';
+      document.getElementById('cfg-supabase-url').value = cloudCfg.url || '';
+      document.getElementById('cfg-supabase-key').value = cloudCfg.key || '';
+
+      const authScreen = document.getElementById('auth-screen');
+      try {
+        if (sessionStorage.getItem(SESSION_KEY) === '1') authScreen.classList.add('hidden');
+      } catch (e) {}
+
+      document.getElementById('auth-form').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const u = document.getElementById('auth-username').value.trim();
+        const p = document.getElementById('auth-password').value;
+        const cfg = getAuthConfig();
+        const err = document.getElementById('auth-error');
+        if (u === cfg.user && p === cfg.pass) {
+          err.classList.add('hidden');
+          try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
+          authScreen.classList.add('hidden');
+          showToast('مرحبًا بك في نظام متابعة البوالص');
+        } else {
+          err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+          err.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btn-save-auth').addEventListener('click', () => {
+        const user = document.getElementById('cfg-auth-user').value.trim() || 'admin';
+        const pass = document.getElementById('cfg-auth-pass').value || '1234';
+        try { localStorage.setItem(AUTH_KEY, JSON.stringify({ user, pass })); } catch (e) {}
+        showToast('تم تحديث بيانات الدخول');
+      });
+
+      document.getElementById('btn-save-cloud').addEventListener('click', () => {
+        const url = document.getElementById('cfg-supabase-url').value.trim().replace(/\/+$/, '');
+        const key = document.getElementById('cfg-supabase-key').value.trim();
+        try { localStorage.setItem(CLOUD_KEY, JSON.stringify({ url, key })); } catch (e) {}
+        showToast('تم حفظ إعدادات المزامنة السحابية');
+      });
+
+      document.getElementById('btn-sync-cloud').addEventListener('click', async () => {
+        const cfg = getCloudConfig();
+        if (!cfg.url || !cfg.key) {
+          showToast('أدخل رابط Supabase ومفتاح Anon Key أولًا', 'error');
+          return;
+        }
+        try {
+          const endpoint = `${cfg.url}/rest/v1/waybills_state?id=eq.default`;
+          const res = await fetch(endpoint, {
+            method: 'PATCH',
+            headers: {
+              'apikey': cfg.key,
+              'Authorization': `Bearer ${cfg.key}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=representation'
+            },
+            body: JSON.stringify({ payload: state, updated_at: new Date().toISOString() })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          showToast('تمت مزامنة البيانات مع السحابة بنجاح');
+        } catch (e) {
+          showToast('تعذر الاتصال بالسحابة؛ البيانات محفوظة محليًا', 'error');
+        }
+      });
+
+      setEntryType('dispatch');
+      syncSettlementInputs();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
