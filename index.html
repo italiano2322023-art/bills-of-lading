@@ -1620,20 +1620,32 @@
 
       async function pushToCloud(cfg) {
         const baseUrl = String(cfg.url || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
-        const endpoint = `${baseUrl}/rest/v1/waybills_state?on_conflict=id`;
-        const res = await fetch(endpoint, {
+        const headers = {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        };
+        const body = JSON.stringify({ payload: state, updated_at: new Date().toISOString() });
+        const patchRes = await fetch(`${baseUrl}/rest/v1/waybills_state?id=eq.default`, {
+          method: 'PATCH',
+          headers,
+          body
+        });
+        if (patchRes.ok) {
+          const updated = await patchRes.json();
+          if (Array.isArray(updated) && updated.length) return;
+        }
+        const postRes = await fetch(`${baseUrl}/rest/v1/waybills_state`, {
           method: 'POST',
-          headers: {
-            'apikey': cfg.key,
-            'Authorization': `Bearer ${cfg.key}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates,return=representation'
-          },
+          headers: { ...headers, 'Prefer': 'resolution=merge-duplicates,return=representation' },
           body: JSON.stringify([{ id: 'default', payload: state, updated_at: new Date().toISOString() }])
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!postRes.ok) {
+          const errText = await postRes.text().catch(() => '');
+          throw new Error(`HTTP ${postRes.status} ${errText.slice(0, 80)}`);
+        }
       }
-
       document.getElementById('btn-sync-cloud').addEventListener('click', async () => {
         const cfg = getCloudConfig();
         if (!cfg.url || !cfg.key) {
@@ -1649,7 +1661,7 @@
           }
           showToast('تمت مزامنة البيانات مع السحابة بنجاح');
         } catch (e) {
-          showToast('تعذر الاتصال بالسحابة؛ البيانات محفوظة محليًا', 'error');
+          showToast(`تعذر الاتصال بالسحابة (${e && e.message ? e.message : 'خطأ'})؛ البيانات محفوظة محليًا`, 'error');
         }
       });
 
