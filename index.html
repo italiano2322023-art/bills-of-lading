@@ -1593,12 +1593,11 @@
       async function pullFromCloud(cfg) {
         const baseUrl = String(cfg.url || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
         const endpoint = `${baseUrl}/rest/v1/waybills_state?id=eq.default&select=payload`;
-        const res = await fetch(endpoint, {
-          headers: {
-            'apikey': cfg.key,
-            'Authorization': `Bearer ${cfg.key}`
-          }
-        });
+        const authHeaders = { 'apikey': cfg.key };
+        if (String(cfg.key || '').startsWith('eyJ')) {
+          authHeaders['Authorization'] = `Bearer ${cfg.key}`;
+        }
+        const res = await fetch(endpoint, { headers: authHeaders });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const rows = await res.json();
         if (Array.isArray(rows) && rows.length && rows[0].payload && typeof rows[0].payload === 'object') {
@@ -1622,10 +1621,12 @@
         const baseUrl = String(cfg.url || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
         const headers = {
           'apikey': cfg.key,
-          'Authorization': `Bearer ${cfg.key}`,
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
         };
+        if (String(cfg.key || '').startsWith('eyJ')) {
+          headers['Authorization'] = `Bearer ${cfg.key}`;
+        }
         const body = JSON.stringify({ payload: state, updated_at: new Date().toISOString() });
         const patchRes = await fetch(`${baseUrl}/rest/v1/waybills_state?id=eq.default`, {
           method: 'PATCH',
